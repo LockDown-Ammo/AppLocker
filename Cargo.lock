@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "applocker-broker"
-version = "0.4.2"
+version = "0.4.2-rc.1"
 dependencies = [
  "applocker-core",
  "applocker-ifeo",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "applocker-core"
-version = "0.4.2"
+version = "0.4.2-rc.1"
 dependencies = [
  "argon2",
  "windows-sys 0.59.0",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "applocker-elevator"
-version = "0.4.2"
+version = "0.4.2-rc.1"
 dependencies = [
  "applocker-core",
  "applocker-ifeo",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "applocker-gate"
-version = "0.4.2"
+version = "0.4.2-rc.1"
 dependencies = [
  "applocker-core",
  "windows-sys 0.59.0",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "applocker-ifeo"
-version = "0.4.2"
+version = "0.4.2-rc.1"
 dependencies = [
  "winreg",
 ]
