@@ -1,0 +1,5 @@
+# Runtime:
+
+
+# Build:
+pyinstaller>=6.0

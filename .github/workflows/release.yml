@@ -1,0 +1,201 @@
+# Release pipeline.
+#   Stable:      git tag v0.5.0          -> GitHub Release (marked "Latest")
+#   Pre-release: git tag v0.5.0-rc.1     -> GitHub Release marked "Pre-release" (also -alpha.N / -beta.N)
+# The tag MUST equal the version in Cargo.toml ([workspace.package]); the plan job enforces it.
+# Manual dry run: Actions -> Release -> Run workflow -> choose an existing tag, leave "publish" off.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build, e.g. v0.5.0 or v0.5.0-rc.1"
+        required: true
+        type: string
+      publish:
+        description: "Publish the GitHub release (off = build and keep artifacts only)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ------------------------------------------------------------------ 1. validate + release notes
+  plan:
+    name: Plan (validate tag, write notes)
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Validate tag against Cargo.toml
+        id: meta
+        shell: bash
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$TAG' is not a valid SemVer tag (vMAJOR.MINOR.PATCH[-prerelease])"; exit 1
+          fi
+          VERSION="${TAG#v}"
+          CARGO_VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p}' Cargo.toml | tr -d '\r' | head -n1)"
+          if [[ "$CARGO_VERSION" != "$VERSION" ]]; then
+            echo "::error::Tag $TAG does not match Cargo.toml version '$CARGO_VERSION'. Run scripts/release.ps1."; exit 1
+          fi
+          PRERELEASE=false
+          [[ "$VERSION" == *-* ]] && PRERELEASE=true
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing $TAG (prerelease=$PRERELEASE)"
+
+      - name: Stable releases must come from main
+        if: steps.meta.outputs.prerelease == 'false'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Stable tag is not reachable from main. Merge to main first (or use a -rc/-beta tag)."; exit 1
+          fi
+
+      - name: Generate release notes from commit messages
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet git-cliff
+          git cliff --latest --strip header --output RELEASE_NOTES.md || true
+          if [[ ! -s RELEASE_NOTES.md ]]; then echo "Release $TAG" > RELEASE_NOTES.md; fi
+          {
+            echo
+            echo "---"
+            echo "**Install:** download \`AppLockerSetup-*-x64.exe\`, then verify it:"
+            echo '```'
+            echo "sha256sum -c SHA256SUMS.txt        # or: Get-FileHash .\\AppLockerSetup-*.exe"
+            echo "gh attestation verify AppLockerSetup-*-x64.exe --repo ${{ github.repository }}"
+            echo '```'
+            echo "Builds are **not Authenticode-signed**; Windows SmartScreen may warn. Windows 11 x64 only."
+          } >> RELEASE_NOTES.md
+          cat RELEASE_NOTES.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: RELEASE_NOTES.md
+          retention-days: 14
+
+  # ------------------------------------------------------------------ 2. build + package
+  build:
+    name: Build (Windows x64)
+    needs: plan
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write       # sigstore signing for the provenance attestation
+      attestations: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        shell: pwsh
+        run: ./scripts/test.ps1
+
+      - name: Build and package
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: ./scripts/build.ps1 -Package -Version $env:VERSION
+
+      # -------- OPTIONAL: Authenticode signing. Sign the exes BEFORE packaging (move this step above
+      # "Build and package" and give build.ps1 a -Sign hook) once you have a certificate / SignPath /
+      # Azure Trusted Signing set up. See docs/RELEASING.md.
+
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            dist/AppLockerSetup-*.exe
+            dist/AppLocker-*-portable.zip
+            dist/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-dist
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # ------------------------------------------------------------------ 3. publish
+  publish:
+    name: Publish GitHub Release
+    needs: [plan, build]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    environment: release     # optional: add required reviewers in Settings > Environments for a manual approval gate
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-dist
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Create or update the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -l dist
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG exists: replacing assets and notes"
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file RELEASE_NOTES.md
+          else
+            FLAGS=(--verify-tag --title "AppLocker $TAG" --notes-file RELEASE_NOTES.md)
+            if [[ "$PRERELEASE" == "true" ]]; then FLAGS+=(--prerelease); else FLAGS+=(--latest); fi
+            gh release create "$TAG" dist/* "${FLAGS[@]}"
+          fi

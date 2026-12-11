@@ -1,0 +1,6 @@
+# Everyone (and CI) builds with the same toolchain family. Bump deliberately.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"

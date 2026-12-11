@@ -1,0 +1,17 @@
+/target/
+/dist/
+/gui/dist/
+/gui/build/
+*.spec
+__pycache__/
+*.pyc
+/internals/
+# editors / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+# local-only
+*.log
+.env
+# NOTE: Cargo.lock IS committed (this repo builds binaries)

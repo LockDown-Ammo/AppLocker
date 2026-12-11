@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/applocker-core",
+    "crates/applocker-ifeo",
+    "crates/applocker-gate",
+    "crates/applocker-broker",
+    "crates/applocker-elevator",
+]
+
+[workspace.package]
+version = "0.4.2"
+edition = "2021"
+
+[workspace.dependencies]
+windows-sys = "0.59"
+argon2 = { version = "0.5", features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = true
+debug = false

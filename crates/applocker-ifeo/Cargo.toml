@@ -1,0 +1,7 @@
+[package]
+name = "applocker-ifeo"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+winreg = "0.52"
