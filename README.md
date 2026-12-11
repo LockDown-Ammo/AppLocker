@@ -179,10 +179,6 @@ packages and publishes the release automatically ([docs/RELEASING.md](docs/RELEA
 
 Issues and pull requests are welcome: read [CONTRIBUTING.md](CONTRIBUTING.md) first. For anything security-sensitive, use the private channel in [SECURITY.md](SECURITY.md).
 
-## License
-
-[MIT](LICENSE) (placeholder choice: change it before publishing if you prefer another license).
-
 ## Disclaimer
 
 Provided "as is", without warranty. Test on a non-critical machine first. This tool changes system-wide process-launch
