@@ -13,7 +13,7 @@ diag = ["applocker-core/diag"]
 [dependencies]
 applocker-core = { path = "../applocker-core" }
 applocker-ifeo = { path = "../applocker-ifeo" }
-windows-service = "0.7"
+windows-service = "0.8"
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
