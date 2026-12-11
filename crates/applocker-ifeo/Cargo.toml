@@ -4,4 +4,4 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-winreg = "0.52"
+winreg = "0.56"

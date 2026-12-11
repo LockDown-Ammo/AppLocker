@@ -15,7 +15,7 @@ applocker-core = { path = "../applocker-core" }
 applocker-ifeo = { path = "../applocker-ifeo" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-winreg = "0.52"
+winreg = "0.56"
 windows-sys = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
