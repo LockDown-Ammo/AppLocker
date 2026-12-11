@@ -13,7 +13,7 @@ version = "0.4.2-rc.1"
 edition = "2021"
 
 [workspace.dependencies]
-windows-sys = "0.59"
+windows-sys = "0.101"
 argon2 = { version = "0.5", features = ["std"] }
 
 [profile.release]
